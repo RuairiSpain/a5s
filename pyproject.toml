@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azpane"
+version = "0.3.0"
+description = "A keyboard-driven terminal UI for browsing Azure, extended by service plugins"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "textual>=8.2,<9",
+  "httpx>=0.28",
+  "azure-identity>=1.19",
+  "aiohttp>=3.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.scripts]
+azpane = "azpane.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/azpane"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+  "azpane", "azpane_apim", "azpane_foundry", "azpane_foundry_iq",
+  "azpane_search", "azpane_storage", "azpane_token_analytics", "azpane_network",
+  "azpane_compute", "azpane_monitor", "azpane_sql", "azpane_cosmos", "azpane_containers",
+  "azpane_keyvault", "azpane_entra", "azpane_fabric",
+]

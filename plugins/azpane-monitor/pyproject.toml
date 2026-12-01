@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azpane-monitor"
+version = "0.1.0"
+description = "Azure Monitor, Application Insights and KQL plugin for azpane"
+requires-python = ">=3.11"
+dependencies = ["azpane>=0.3,<0.4"]
+
+[project.entry-points."azpane.plugins"]
+monitor = "azpane_monitor:MonitorPlugin"
+diagnostics = "azpane_monitor:DiagnosticsPlugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/azpane_monitor"]
