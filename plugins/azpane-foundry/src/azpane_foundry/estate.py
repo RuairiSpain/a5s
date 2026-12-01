@@ -19,6 +19,7 @@ from azpane.api import (
     View,
 )
 
+from .billing import breakdown_panels
 from .common import optional
 from .cost import cost_view, money, spend_by_account, spend_of
 from .readiness import ORDER, assess, health_view, score
@@ -157,7 +158,7 @@ def estate_view(resources: Sequence[Resource], ctx: Context, cache: dict) -> Vie
         spend = await spend_of(ctx, cache, resource)
 
         async def open_cost() -> View:
-            return cost_view(resource, ctx, cache)
+            return cost_view(resource, ctx, cache, breakdown_panels(resource, ctx, cache))
 
         return TableView(
             ["Meter (Enter: cost and budgets)", spend.currency or "Cost"],

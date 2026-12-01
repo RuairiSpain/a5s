@@ -586,6 +586,7 @@ class Pane(Vertical):
         self.title_text = title
         self._started = False
         self.loaded = False
+        self._focus_timer: Timer | None = None
 
     def start(self) -> None:
         if not self._started:
@@ -618,6 +619,7 @@ class Pane(Vertical):
 
     def focus_table(self) -> None:
         """Focus the new table, unless hidden or the user is typing."""
+        self._stop_focus()
         if isinstance(self.screen.focused, (Input, TextArea)):
             return
         if self.query(Workspace):
@@ -631,13 +633,25 @@ class Pane(Vertical):
     def _focus_workspace(self, attempt: int) -> None:
         if not self.is_mounted or isinstance(self.screen.focused, (Input, TextArea)):
             return
-        table = self.query(Workspace).first().primary_table()
+        workspaces = self.query(Workspace)
+        if not workspaces:
+            return
+        table = workspaces.first().primary_table()
         if table and table.region.height:
             table.focus()
         elif attempt < 40:
-            self.set_timer(0.05, lambda: self._focus_workspace(attempt + 1))
+            self._focus_timer = self.set_timer(0.05, lambda: self._focus_workspace(attempt + 1))
+
+    def _stop_focus(self) -> None:
+        if self._focus_timer is not None:
+            self._focus_timer.stop()
+            self._focus_timer = None
+
+    def on_unmount(self) -> None:
+        self._stop_focus()
 
     def reload(self) -> None:
+        self._stop_focus()
         self.remove_children()
         self._started = False
         self.loaded = False

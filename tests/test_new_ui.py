@@ -1,15 +1,131 @@
 """Tenant services, the query editor and per-resource monitoring in the UI."""
 
+import asyncio
+import json
+import re
+
+import httpx
+import pytest
+from test_core import client_for
 from test_plugins import box, calm, errors, open_resource, table_of
-from test_ui import command, select, settle
+from test_ui import command, make_app, select, settle
 from textual.widgets import TabbedContent, TextArea, Tree
 
+from azpane.api import Panel, PanelInput, PanelsView, Row, Split, TableView
 from azpane.app import AzPane
-from azpane.demo import DemoBackend, DemoContext
+from azpane.backend import LiveBackend
+from azpane.demo import CONTOSO, DemoBackend, DemoContext
+from azpane.models import Node, NodeKind
 from azpane.plugins import DEFAULT_ALLOWED, load_plugins
-from azpane.widgets import ViewTable
+from azpane.widgets import Pane, ViewTable, Workspace
+from azpane_compute import ComputePlugin
 
 SIZE = (160, 48)
+
+
+async def test_refresh_while_workspace_is_waiting_for_its_first_table():
+    app = make_app()
+    panel_ready = asyncio.Event()
+    reload_ready = asyncio.Event()
+    reload_started = asyncio.Event()
+    loads = 0
+
+    async def table(_):
+        await panel_ready.wait()
+        return TableView(["Name"], [Row(["ready"])])
+
+    async def load():
+        nonlocal loads
+        loads += 1
+        if loads > 1:
+            reload_started.set()
+            await reload_ready.wait()
+        return PanelsView(Split([Panel("items", "Items", table)]))
+
+    async with app.run_test(size=SIZE) as pilot:
+        await settle(pilot)
+        pane = Pane(load)
+        await app._show_root(pane)
+        await pilot.pause(0.15)
+        assert pane.query(Workspace) and not pane.query(ViewTable)
+        await pilot.press("r")
+        await asyncio.wait_for(reload_started.wait(), 2)
+        await pilot.pause(0.35)
+        assert app.is_running
+        assert not pane.query(Workspace)
+        reload_ready.set()
+        panel_ready.set()
+        await settle(pilot)
+        await pilot.pause(0.15)
+        assert pane.query_one(ViewTable).view.rows[0].cells == ["ready"]
+        assert app.focused is pane.query_one(ViewTable)
+
+
+@pytest.mark.parametrize(
+    "kind,group,expected",
+    [
+        (NodeKind.RESOURCE_GROUP, "rg-web", ["vm-web"]),
+        (NodeKind.SUBSCRIPTION, "", ["vm-web", "vm-other"]),
+        (NodeKind.MANAGEMENT_GROUP, "", ["vm-web", "vm-other"]),
+        (NodeKind.TENANT, "", ["vm-web", "vm-other"]),
+    ],
+)
+async def test_compute_command_preserves_scope_before_projection_and_aggregation(
+    kind, group, expected
+):
+    machines = [
+        {"name": "vm-web", "resourceGroup": "rg-web", "size": "Standard_D2s_v5"},
+        {"name": "vm-other", "resourceGroup": "rg-other", "size": "Standard_D2s_v5"},
+    ]
+
+    def graph(request):
+        body = json.loads(request.content)
+        assert body["subscriptions"] == ["sub-apps"]
+        query = body["query"]
+        # A small Resource Graph fixture: only predicates before projection or
+        # aggregation can select the original resources.
+        source = re.split(r"\|\s*(?:project|summarize)\b", query, maxsplit=1)[0]
+        selected = machines
+        if "resourceGroup =~ 'rg-web'" in source:
+            selected = [machines[0]]
+        if "summarize machines" in query:
+            rows = [{"size": "Standard_D2s_v5", "machines": len(selected)}]
+        else:
+            rows = [{"name": m["name"], "size": m["size"]} for m in selected]
+        return httpx.Response(200, json={"data": rows})
+
+    app = make_app(ComputePlugin())
+    live = LiveBackend(client_for(graph))
+    app.backend.context = live.context
+    subscription = Node(
+        NodeKind.SUBSCRIPTION, "sub-apps", "Apps", CONTOSO.id, subscription_id="sub-apps"
+    )
+    node = Node(
+        kind,
+        "scope",
+        "Scope",
+        CONTOSO.id,
+        subscription_id=(
+            "sub-apps" if kind in (NodeKind.RESOURCE_GROUP, NodeKind.SUBSCRIPTION) else ""
+        ),
+        resource_group=group,
+        children=[subscription] if kind in (NodeKind.TENANT, NodeKind.MANAGEMENT_GROUP) else [],
+    )
+    try:
+        async with app.run_test(size=SIZE) as pilot:
+            await settle(pilot)
+            app.show_command(node, app.registry.scope_commands["compute"])
+            await settle(pilot)
+            pane = app._stack[-1]
+            view = pane.query_one(Workspace).view
+            panels = {p.id: p for p in view.root.children}
+            categories = await panels["nav"].load(PanelInput())
+            listed = await categories.rows[0].data.load()
+            assert [r.cells[0] for r in listed.rows] == expected
+            grouped = await categories.rows[1].data.load()
+            assert grouped.rows[0].cells == ["Standard_D2s_v5", str(len(expected))]
+    finally:
+        await live.close()
 
 
 def everything():

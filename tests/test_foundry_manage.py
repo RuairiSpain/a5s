@@ -127,6 +127,21 @@ async def demo(name: str):
     return plugin, backend, backend.context(CONTOSO.id), resource
 
 
+async def test_estate_cost_driver_opens_account_cost_with_billing_breakdown():
+    plugin, _backend, ctx, resource = await demo("aif-shop")
+    command = next(c for c in plugin.scope_commands if c.word == "estate")
+    estate = panels(await command.load([resource], ctx))
+    accounts = await estate["accounts"].load(PanelInput())
+    drivers = await estate["cost"].load(PanelInput(selected=accounts.rows[0].data))
+    assert drivers.rows
+    opened = panels(await drivers.rows[0].open())
+    assert {"totals", "budgets", "views", "breakdown"} <= opened.keys()
+    choices = await opened["views"].load(PanelInput())
+    assert choices.rows
+    chart = await opened["breakdown"].load(PanelInput(selected=choices.rows[0].data))
+    assert chart.items
+
+
 def filled(text: str) -> str:
     """A form's JSON with placeholders replaced, as a user would."""
     return re.sub(r'"<[^<>"]*>(?=")', '"demo-value', text)

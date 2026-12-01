@@ -369,6 +369,8 @@ class Context(Protocol):
     async def graph(self, query: str) -> tuple[list[dict[str, Any]], bool]:
         """Run a Resource Graph query over the current scope.
 
+        Resource-group scopes filter the source table before report operators.
+        Queries using joins, unions or bindings need a broader scope.
         Returns the rows and whether they were cut off.
         """
         ...

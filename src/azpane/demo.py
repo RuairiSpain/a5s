@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from .api import Change, ServiceError
+from .api import Change, PluginError, ServiceError
 from .azure import check_arm_query, check_url
 from .discovery import MG_TYPE, RG_TYPE, SUB_TYPE, build_tree
 from .models import Node, Resource, Tenant
@@ -189,9 +189,11 @@ class DemoContext:
         tenant_id: str,
         plugins: Sequence[Any] = (),
         subscriptions: list[str] | None = None,
+        resource_group: str = "",
     ) -> None:
         self.tenant_id = tenant_id
         self.subscriptions = subscriptions
+        self.resource_group = resource_group
         self._plugins = plugins
 
     def _answer(
@@ -256,6 +258,11 @@ class DemoContext:
             yield line
 
     async def graph(self, query: str) -> tuple[list[dict[str, Any]], bool]:
+        if self.resource_group:
+            raise PluginError(
+                "Demo Resource Graph reports cannot apply resource-group filters. "
+                "Select a subscription or use live mode."
+            )
         found = self._answer("GRAPH", "resourcegraph", None, query)
         return found["data"], False
 
@@ -341,8 +348,13 @@ class DemoBackend:
             totals[res.type] = totals.get(res.type, 0) + 1
         return sorted(totals.items())
 
-    def context(self, tenant_id: str, subscriptions: list[str] | None = None) -> DemoContext:
-        return DemoContext(tenant_id, self._plugins, subscriptions)
+    def context(
+        self,
+        tenant_id: str,
+        subscriptions: list[str] | None = None,
+        resource_group: str = "",
+    ) -> DemoContext:
+        return DemoContext(tenant_id, self._plugins, subscriptions, resource_group)
 
     async def change(self, tenant_id: str, change: Change) -> ChangeResult:
         """Nothing leaves the machine. A plugin's demo data may update itself."""

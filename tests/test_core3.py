@@ -1,12 +1,14 @@
 import asyncio
+import json
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
 from test_core import client_for
 
+from azpane.api import PluginError
 from azpane.azure import AzureError, acr_scope, check_url
-from azpane.backend import resources_query
+from azpane.backend import LiveBackend, resources_query
 from azpane.demo import DemoBackend
 from azpane.kql import literal, result_view
 from azpane.models import Node, NodeKind
@@ -126,6 +128,58 @@ def test_wildcard_resource_types():
     sub = Node(NodeKind.SUBSCRIPTION, "s", "s", "t", subscription_id="sub-conn")
     found, _ = asyncio.run(DemoBackend().resources(sub, "microsoft.network/*"))
     assert [r.name for r in found] == ["afw-hub", "vnet-hub"]
+
+
+async def test_resource_group_graph_scope_quotes_the_group_before_report_operators():
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["subscriptions"] == ["sub-apps"]
+        assert body["query"] == (
+            "Resources | where resourceGroup =~ 'Ops\\'West' | summarize total = count()"
+        )
+        return httpx.Response(200, json={"data": [{"total": 2}]})
+
+    backend = LiveBackend(client_for(handler))
+    try:
+        rows, more = await backend.context("t1", ["sub-apps"], "Ops'West").graph(
+            "Resources | summarize total = count()"
+        )
+        assert rows == [{"total": 2}] and not more
+    finally:
+        await backend.close()
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "union resources, resourcecontainers | count",
+        "resources | project name | union resources",
+        "resources | join (resources) on id",
+        "let all = resources; all | count",
+    ],
+)
+async def test_resource_group_graph_refuses_queries_it_cannot_scope(query):
+    def handler(request):
+        pytest.fail("An unscoped query must not be sent")
+
+    backend = LiveBackend(client_for(handler))
+    try:
+        with pytest.raises(PluginError, match="single Resource Graph table"):
+            await backend.context("t1", ["sub-apps"], "rg-web").graph(query)
+    finally:
+        await backend.close()
+
+
+async def test_demo_graph_does_not_present_unscoped_canned_reports_as_group_results():
+    from azpane_compute import ComputePlugin
+
+    backend = DemoBackend([ComputePlugin()])
+    context = backend.context("t1", ["sub-apps"], "rg-web")
+    with pytest.raises(PluginError, match="Demo.*resource.group"):
+        await context.graph(
+            "resources | where type =~ 'microsoft.compute/virtualmachines' "
+            "| summarize machines = count()"
+        )
 
 
 def test_query_results_become_a_table():

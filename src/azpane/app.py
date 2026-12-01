@@ -436,7 +436,9 @@ class AzPane(App):
                 if truncated:
                     raise PluginError("Too many resources. Select a smaller scope.")
                 resources.extend(found)
-            context = self.backend.context(node.tenant_id, node.subscription_ids())
+            context = self.backend.context(
+                node.tenant_id, node.subscription_ids(), node.resource_group
+            )
             return await command.load(resources, context)
 
         owner = self.registry.command_owners.get(command.word.lower(), "")

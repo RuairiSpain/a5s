@@ -29,6 +29,9 @@ pytest                           # slow, allow 20 minutes
 Install only the plugins you want. In PowerShell, replace the loop with
 `Get-ChildItem plugins -Directory | ForEach-Object { pip install -e $_.FullName }`.
 
+See the [screen guide](docs/screen-guide.md) for a screenshot walkthrough of
+sign-in, hierarchy navigation, and every Foundry account and project screen.
+
 ## Keys
 
 | Key | Action |
@@ -445,3 +448,6 @@ allowed_plugins = ["azpane-storage", "azpane-servicebus"]
 - Most lists stop at a fixed size. A note says when more exist.
 - Azure public cloud only. Sign-in is through the Azure CLI.
 - Resource Graph can lag behind recent changes.
+- Resource-group Resource Graph queries support a single source table; joins,
+  unions, and query bindings require a broader scope. Demo Graph reports require
+  subscription scope because their canned results cannot apply group filters.
