@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azpane-storage"
+version = "0.2.0"
+description = "Storage accounts (blobs, files and more) plugin for azpane"
+requires-python = ">=3.11"
+dependencies = ["azpane>=0.3,<0.4", "azure-storage-blob>=12.23", "azure-storage-file-share>=12.19", "aiohttp>=3.10"]
+
+[project.entry-points."azpane.plugins"]
+storage = "azpane_storage:StoragePlugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/azpane_storage"]

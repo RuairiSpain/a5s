@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azpane-token-analytics"
+version = "0.1.0"
+description = "Foundry token analytics plugin for azpane"
+requires-python = ">=3.11"
+dependencies = ["azpane>=0.3,<0.4"]
+
+[project.entry-points."azpane.plugins"]
+token-analytics = "azpane_token_analytics:TokenAnalyticsPlugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/azpane_token_analytics"]

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azpane-cosmos"
+version = "0.1.0"
+description = "Azure Cosmos DB plugin for azpane"
+requires-python = ">=3.11"
+dependencies = ["azpane>=0.3,<0.4", "azure-cosmos>=4.9", "aiohttp>=3.10"]
+
+[project.entry-points."azpane.plugins"]
+cosmos = "azpane_cosmos:CosmosPlugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/azpane_cosmos"]
